@@ -1,6 +1,6 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const db = require('../config/db');
+const User = require('../models/User');
 
 // --- Helper function: Generate JWT ---
 const generateToken = (id) => {
@@ -22,8 +22,8 @@ const registerUser = async (req, res) => {
   try {
     // 1. Check if user already exists (Normalize email to lowercase)
     const normalizedEmail = email.toLowerCase();
-    const userExists = await db.query('SELECT * FROM users WHERE email = $1', [normalizedEmail]);
-    if (userExists.rows.length > 0) {
+    const userExists = await User.findOne({ email: normalizedEmail });
+    if (userExists) {
       return res.status(400).json({ message: 'Email already in use' });
     }
 
@@ -32,23 +32,22 @@ const registerUser = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
 
     // 3. Create user in database
-    const newUser = await db.query(
-      'INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email, created_at',
-      [name, normalizedEmail, hashedPassword]
-    );
-
-    const user = newUser.rows[0];
+    const user = await User.create({
+      username: name,
+      email: normalizedEmail,
+      password: hashedPassword
+    });
 
     // 4. Return success response with token
     res.status(201).json({
-      id: user.id,
-      name: user.name,
+      id: user._id,
+      name: user.username,
       email: user.email,
-      monthly_salary: user.monthly_salary,
-      token: generateToken(user.id),
+      monthly_salary: user.salary,
+      token: generateToken(user._id),
     });
   } catch (error) {
-    if (error.code === '23505') { // Unique constraint violation
+    if (error.code === 11000) { // Duplicate key error
       return res.status(400).json({ message: 'Email already in use' });
     }
     res.status(500).json({ message: 'Server error during registration' });
@@ -69,17 +68,16 @@ const loginUser = async (req, res) => {
 
   try {
     // 1. Find user by email
-    const result = await db.query('SELECT * FROM users WHERE email = $1', [normalizedEmail]);
-    const user = result.rows[0];
+    const user = await User.findOne({ email: normalizedEmail });
 
     // 2. Check if user exists and password matches
-    if (user && (await bcrypt.compare(password, user.password_hash))) {
+    if (user && (await bcrypt.compare(password, user.password))) {
       res.json({
-        id: user.id,
-        name: user.name,
+        id: user._id,
+        name: user.username,
         email: user.email,
-        monthly_salary: user.monthly_salary,
-        token: generateToken(user.id),
+        monthly_salary: user.salary,
+        token: generateToken(user._id),
       });
     } else {
       res.status(401).json({ message: 'Invalid credentials' });
@@ -95,13 +93,19 @@ const loginUser = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     // req.user.id is set by our authMiddleware
-    const result = await db.query('SELECT id, name, email, monthly_salary, created_at FROM users WHERE id = $1', [req.user.id]);
+    const user = await User.findById(req.user.id).select('-password');
     
-    if (result.rows.length === 0) {
+    if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.status(200).json(result.rows[0]);
+    res.status(200).json({
+      id: user._id,
+      name: user.username,
+      email: user.email,
+      monthly_salary: user.salary,
+      created_at: user.createdAt
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error fetching user data' });
   }
@@ -118,16 +122,22 @@ const updateSalary = async (req, res) => {
   }
 
   try {
-    const result = await db.query(
-      'UPDATE users SET monthly_salary = $1 WHERE id = $2 RETURNING id, name, email, monthly_salary',
-      [salary, req.user.id]
-    );
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { salary },
+      { new: true }
+    ).select('-password');
 
-    if (result.rows.length === 0) {
+    if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.status(200).json(result.rows[0]);
+    res.status(200).json({
+      id: user._id,
+      name: user.username,
+      email: user.email,
+      monthly_salary: user.salary
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error updating salary' });
   }

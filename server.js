@@ -2,10 +2,13 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
-const db = require('./config/db');
+const connectDB = require('./config/db');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Connect to MongoDB
+connectDB();
 
 // Middleware — allow all origins for deployed + local access
 app.use(cors({
@@ -22,15 +25,19 @@ app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/goals', require('./routes/goalRoutes'));
 app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 
-// Basic health check endpoint to verify DB connection
+// Basic health check endpoint
 app.get('/api/health', async (req, res) => {
   try {
-    const result = await db.query('SELECT NOW()');
-    res.json({
-      status: 'ok',
-      message: 'Server is running',
-      db_time: result.rows[0].now
-    });
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState === 1) {
+      res.json({
+        status: 'ok',
+        message: 'Server is running',
+        database: 'MongoDB connected'
+      });
+    } else {
+      res.status(500).json({ status: 'error', message: 'Database connection failed' });
+    }
   } catch (error) {
     res.status(500).json({ status: 'error', message: 'Database connection failed' });
   }

@@ -1,22 +1,16 @@
-const { Pool } = require('pg');
+const mongoose = require('mongoose');
 require('dotenv').config();
 
-const pool = new Pool({
-  user: process.env.DB_USER,
-  host: process.env.DB_HOST,
-  database: process.env.DB_NAME,
-  password: process.env.DB_PASSWORD,
-  port: process.env.DB_PORT || 5432,
-});
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://bhagabatirout274_db_user:Bhagabati123@cluster0.lyci6kp.mongodb.net/expense_tracker?retryWrites=true&w=majority&appName=Cluster0';
 
-pool.on('connect', () => {
-  // Connected to database
-});
-
-pool.on('error', (err) => {
-  process.exit(-1);
-});
-
-module.exports = {
-  query: (text, params) => pool.query(text, params),
+const connectDB = async () => {
+  try {
+    await mongoose.connect(MONGODB_URI);
+    console.log('MongoDB connected successfully');
+  } catch (error) {
+    console.error('MongoDB connection error:', error);
+    process.exit(1);
+  }
 };
+
+module.exports = connectDB;

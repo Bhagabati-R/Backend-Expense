@@ -1,5 +1,6 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
-const db = require('../config/db');
+const Expense = require('../models/Expense');
+const Subscription = require('../models/Subscription');
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
@@ -56,15 +57,12 @@ const generateInsights = async (req, res) => {
 
   try {
     // Fetch user's expenses and subscriptions for context
-    const [expensesResult, subsResult] = await Promise.all([
-      db.query(`SELECT amount, category, date, description, mood FROM expenses WHERE user_id = $1 ORDER BY date DESC LIMIT 50`, [req.user.id]),
-      db.query(`SELECT name, amount, billing_cycle FROM subscriptions WHERE user_id = $1`, [req.user.id])
+    const [expenses, subscriptions] = await Promise.all([
+      Expense.find({ userId: req.user.id }).sort({ date: -1 }).limit(50).lean(),
+      Subscription.find({ userId: req.user.id }).lean()
     ]);
 
-    const expensesData = expensesResult.rows;
-    const subsData = subsResult.rows;
-
-    if (expensesData.length === 0 && subsData.length === 0) {
+    if (expenses.length === 0 && subscriptions.length === 0) {
       return res.status(200).json({ 
           insight: "You haven't recorded any expenses or subscriptions yet. Start tracking to get financial insights!",
           fraudAlert: null,
@@ -72,7 +70,7 @@ const generateInsights = async (req, res) => {
       });
     }
 
-    const contextJSON = JSON.stringify({ expenses: expensesData, subscriptions: subsData });
+    const contextJSON = JSON.stringify({ expenses, subscriptions });
 
     const prompt = `You are an expert financial advisor and fraud detector AI. Analyze the following recent data for this user. 
     1. Look for fraud or unusual spending spikes in expenses. If found, populate 'fraudAlert'. Otherwise set it to null.
@@ -109,14 +107,12 @@ const chatAssistant = async (req, res) => {
     if (!message) return res.status(400).json({ message: "Message is required" });
 
     try {
-        const result = await db.query(`
-            SELECT amount, category, date, description, mood, location 
-            FROM expenses 
-            WHERE user_id = $1 
-            ORDER BY date DESC LIMIT 100
-        `, [req.user.id]);
+        const expenses = await Expense.find({ userId: req.user.id })
+            .sort({ date: -1 })
+            .limit(100)
+            .lean();
         
-        const expensesJSON = JSON.stringify(result.rows);
+        const expensesJSON = JSON.stringify(expenses);
         
         const prompt = `You are a helpful Financial Assistant chatbot for an expense tracking app. A user is asking you a question about their expenses. Here are their most recent 100 expenses (in JSON format): ${expensesJSON}
         Answer the user's question accurately using ONLY this provided data. Be concise, polite, and format the amount in Rupees (₹).
