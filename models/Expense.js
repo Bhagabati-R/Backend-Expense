@@ -22,6 +22,14 @@ const expenseSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  mood: {
+    type: String,
+    default: 'Normal'
+  },
+  location: {
+    type: String,
+    default: 'Unknown'
+  },
   createdAt: {
     type: Date,
     default: Date.now

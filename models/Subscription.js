@@ -16,9 +16,14 @@ const subscriptionSchema = new mongoose.Schema({
   },
   billingDate: {
     type: Number,
-    required: true,
+    default: 1,
     min: 1,
     max: 31
+  },
+  billingCycle: {
+    type: String,
+    default: 'monthly',
+    enum: ['monthly', 'yearly', 'weekly']
   },
   category: {
     type: String,

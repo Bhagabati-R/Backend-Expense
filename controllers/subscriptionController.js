@@ -24,7 +24,8 @@ const addSubscription = async (req, res) => {
       userId: req.user.id,
       name,
       amount,
-      billingDate: billing_date || 1
+      billingDate: billing_date || 1,
+      billingCycle: billing_cycle || 'monthly'
     });
     res.status(201).json(subscription);
   } catch (error) {

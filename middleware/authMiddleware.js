@@ -1,13 +1,22 @@
 const jwt = require('jsonwebtoken');
+const connectDB = require('../config/db');
 
-const protect = (req, res, next) => {
+const protect = async (req, res, next) => {
   let token;
+
+  // Check if JWT_SECRET is configured
+  if (!process.env.JWT_SECRET) {
+    return res.status(500).json({ message: 'Server configuration error: JWT_SECRET not set' });
+  }
 
   if (
     req.headers.authorization &&
     req.headers.authorization.startsWith('Bearer')
   ) {
     try {
+      // Ensure database connection
+      await connectDB();
+      
       // Get token from header (Format: "Bearer <token>")
       token = req.headers.authorization.split(' ')[1];
 

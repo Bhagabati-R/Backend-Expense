@@ -1,9 +1,13 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const connectDB = require('../config/db');
 
 // --- Helper function: Generate JWT ---
 const generateToken = (id) => {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET is not defined in environment variables');
+  }
   return jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: '30d',
   });
@@ -20,6 +24,9 @@ const registerUser = async (req, res) => {
   }
 
   try {
+    // Ensure database connection
+    await connectDB();
+    
     // 1. Check if user already exists (Normalize email to lowercase)
     const normalizedEmail = email.toLowerCase();
     const userExists = await User.findOne({ email: normalizedEmail });
@@ -47,10 +54,11 @@ const registerUser = async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
+    console.error('Registration error:', error);
     if (error.code === 11000) { // Duplicate key error
       return res.status(400).json({ message: 'Email already in use' });
     }
-    res.status(500).json({ message: 'Server error during registration' });
+    res.status(500).json({ message: 'Server error during registration', error: error.message });
   }
 };
 
@@ -67,6 +75,9 @@ const loginUser = async (req, res) => {
   const normalizedEmail = email.toLowerCase();
 
   try {
+    // Ensure database connection
+    await connectDB();
+    
     // 1. Find user by email
     const user = await User.findOne({ email: normalizedEmail });
 
@@ -83,7 +94,8 @@ const loginUser = async (req, res) => {
       res.status(401).json({ message: 'Invalid credentials' });
     }
   } catch (error) {
-    res.status(500).json({ message: 'Server error during login' });
+    console.error('Login error:', error);
+    res.status(500).json({ message: 'Server error during login', error: error.message });
   }
 };
 

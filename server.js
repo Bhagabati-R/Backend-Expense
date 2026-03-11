@@ -15,17 +15,6 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// Connect to MongoDB before handling requests
-app.use(async (req, res, next) => {
-  try {
-    await connectDB();
-    next();
-  } catch (error) {
-    console.error('Database connection error:', error);
-    res.status(500).json({ status: 'error', message: 'Database connection failed' });
-  }
-});
-
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
@@ -33,28 +22,51 @@ app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/goals', require('./routes/goalRoutes'));
 app.use('/api/subscriptions', require('./routes/subscriptionRoutes'));
 
+// Root endpoint - redirect to health check
+app.get('/', (req, res) => {
+  res.redirect('/api/health');
+});
+
 // Basic health check endpoint
 app.get('/api/health', async (req, res) => {
   try {
+    await connectDB();
     const mongoose = require('mongoose');
-    if (mongoose.connection.readyState === 1) {
+    const readyState = mongoose.connection.readyState;
+    
+    // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
+    const states = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+    
+    if (readyState === 1) {
       res.json({
         status: 'ok',
         message: 'Server is running',
-        database: 'MongoDB connected'
+        database: 'MongoDB connected',
+        connectionState: states[readyState]
       });
     } else {
-      res.status(500).json({ status: 'error', message: 'Database connection failed' });
+      res.status(500).json({ 
+        status: 'error', 
+        message: 'Database connection failed',
+        connectionState: states[readyState],
+        hasMongoUri: !!process.env.MONGODB_URI
+      });
     }
   } catch (error) {
-    res.status(500).json({ status: 'error', message: 'Database connection failed' });
+    res.status(500).json({ 
+      status: 'error', 
+      message: 'Database connection failed',
+      error: error.message 
+    });
   }
 });
 
 // Only start the HTTP server when running locally (not on Vercel serverless)
 if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+  connectDB().then(() => {
+    app.listen(PORT, () => {
+      console.log(`Server running on http://localhost:${PORT}`);
+    });
   });
 }
 
