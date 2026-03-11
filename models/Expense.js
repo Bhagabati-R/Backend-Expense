@@ -36,4 +36,7 @@ const expenseSchema = new mongoose.Schema({
   }
 });
 
+// Create indexes for better query performance
+expenseSchema.index({ userId: 1, date: -1 });
+
 module.exports = mongoose.model('Expense', expenseSchema);

@@ -23,6 +23,9 @@ const connectDB = async () => {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
+      maxPoolSize: 10, // Maintain up to 10 socket connections
+      serverSelectionTimeoutMS: 10000, // Increased timeout for Vercel
+      socketTimeoutMS: 45000, // Close sockets after 45 seconds of inactivity
     };
 
     console.log('Attempting to connect to MongoDB...');
@@ -32,6 +35,7 @@ const connectDB = async () => {
       console.log('MongoDB connected successfully');
       return mongoose;
     }).catch((error) => {
+      cached.promise = null; // Reset on error
       console.error('MongoDB connection failed:', error.message);
       throw error;
     });

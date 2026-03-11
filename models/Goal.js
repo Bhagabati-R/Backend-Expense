@@ -27,4 +27,7 @@ const goalSchema = new mongoose.Schema({
   }
 });
 
+// Create index for better query performance
+goalSchema.index({ userId: 1 });
+
 module.exports = mongoose.model('Goal', goalSchema);

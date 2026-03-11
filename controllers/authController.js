@@ -27,12 +27,14 @@ const registerUser = async (req, res) => {
     // Ensure database connection
     await connectDB();
     
-    // 1. Check if user already exists (Normalize email to lowercase)
+    // 1. Check if email already exists (email must be unique)
     const normalizedEmail = email.toLowerCase();
-    const userExists = await User.findOne({ email: normalizedEmail });
+    const userExists = await User.findOne({ email: normalizedEmail }).lean();
     if (userExists) {
       return res.status(400).json({ message: 'Email already in use' });
     }
+
+    // Note: Username can be duplicate with different emails (allowed)
 
     // 2. Hash password
     const salt = await bcrypt.genSalt(10);
@@ -56,7 +58,11 @@ const registerUser = async (req, res) => {
   } catch (error) {
     console.error('Registration error:', error);
     if (error.code === 11000) { // Duplicate key error
-      return res.status(400).json({ message: 'Email already in use' });
+      // Check which field caused the duplicate
+      if (error.keyPattern && error.keyPattern.email) {
+        return res.status(400).json({ message: 'Email already in use' });
+      }
+      return res.status(400).json({ message: 'Duplicate entry detected' });
     }
     res.status(500).json({ message: 'Server error during registration', error: error.message });
   }
@@ -78,11 +84,17 @@ const loginUser = async (req, res) => {
     // Ensure database connection
     await connectDB();
     
-    // 1. Find user by email
-    const user = await User.findOne({ email: normalizedEmail });
+    // 1. Find user by email (use lean() for better performance)
+    const user = await User.findOne({ email: normalizedEmail }).lean();
 
-    // 2. Check if user exists and password matches
-    if (user && (await bcrypt.compare(password, user.password))) {
+    if (!user) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    // 2. Check if password matches
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    
+    if (isPasswordValid) {
       res.json({
         id: user._id,
         name: user.username,
@@ -105,7 +117,7 @@ const loginUser = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     // req.user.id is set by our authMiddleware
-    const user = await User.findById(req.user.id).select('-password');
+    const user = await User.findById(req.user.id).select('-password').lean();
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -119,6 +131,7 @@ const getMe = async (req, res) => {
       created_at: user.createdAt
     });
   } catch (error) {
+    console.error('Get user error:', error);
     res.status(500).json({ message: 'Server error fetching user data' });
   }
 };
@@ -138,7 +151,7 @@ const updateSalary = async (req, res) => {
       req.user.id,
       { salary },
       { new: true }
-    ).select('-password');
+    ).select('-password').lean();
 
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -151,6 +164,7 @@ const updateSalary = async (req, res) => {
       monthly_salary: user.salary
     });
   } catch (error) {
+    console.error('Update salary error:', error);
     res.status(500).json({ message: 'Server error updating salary' });
   }
 };

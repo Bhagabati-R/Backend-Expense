@@ -4,9 +4,12 @@ const Expense = require('../models/Expense');
 // @route   GET /api/expenses
 const getExpenses = async (req, res) => {
   try {
-    const expenses = await Expense.find({ userId: req.user.id }).sort({ date: -1 });
+    const expenses = await Expense.find({ userId: req.user.id })
+      .sort({ date: -1 })
+      .lean();
     res.status(200).json(expenses);
   } catch (error) {
+    console.error('Get expenses error:', error);
     res.status(500).json({ message: 'Server error fetching expenses' });
   }
 };
@@ -30,6 +33,7 @@ const addExpense = async (req, res) => {
     });
     res.status(201).json(expense);
   } catch (error) {
+    console.error('Add expense error:', error);
     res.status(500).json({ message: 'Server error adding expense' });
   }
 };
@@ -41,23 +45,27 @@ const updateExpense = async (req, res) => {
   const { amount, category, date, description, mood, location } = req.body;
   
   try {
-    // Verify ownership
-    const expense = await Expense.findOne({ _id: id, userId: req.user.id });
+    // Verify ownership and update in one query
+    const expense = await Expense.findOneAndUpdate(
+      { _id: id, userId: req.user.id },
+      { 
+        ...(amount !== undefined && { amount }),
+        ...(category && { category }),
+        ...(date && { date }),
+        ...(description !== undefined && { description }),
+        ...(mood !== undefined && { mood }),
+        ...(location !== undefined && { location })
+      },
+      { new: true }
+    ).lean();
+
     if (!expense) {
       return res.status(404).json({ message: 'Expense not found or unauthorized' });
     }
-  
-    // Update fields
-    if (amount !== undefined) expense.amount = amount;
-    if (category) expense.category = category;
-    if (date) expense.date = date;
-    if (description !== undefined) expense.description = description;
-    if (mood !== undefined) expense.mood = mood;
-    if (location !== undefined) expense.location = location;
 
-    await expense.save();
     res.status(200).json(expense);
   } catch (error) {
+    console.error('Update expense error:', error);
     res.status(500).json({ message: 'Server error updating expense' });
   }
 };
@@ -67,12 +75,13 @@ const updateExpense = async (req, res) => {
 const deleteExpense = async (req, res) => {
   const { id } = req.params;
   try {
-    const expense = await Expense.findOneAndDelete({ _id: id, userId: req.user.id });
+    const expense = await Expense.findOneAndDelete({ _id: id, userId: req.user.id }).lean();
     if (!expense) {
       return res.status(404).json({ message: 'Expense not found or unauthorized' });
     }
     res.status(200).json({ id, message: 'Expense deleted' });
   } catch (error) {
+    console.error('Delete expense error:', error);
     res.status(500).json({ message: 'Server error deleting expense' });
   }
 };

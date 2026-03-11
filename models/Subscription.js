@@ -35,4 +35,7 @@ const subscriptionSchema = new mongoose.Schema({
   }
 });
 
+// Create index for better query performance
+subscriptionSchema.index({ userId: 1 });
+
 module.exports = mongoose.model('Subscription', subscriptionSchema);

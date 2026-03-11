@@ -4,13 +4,13 @@ const userSchema = new mongoose.Schema({
   username: {
     type: String,
     required: true,
-    unique: true,
     trim: true
+    // Removed unique: true to allow same username with different emails
   },
   email: {
     type: String,
     required: true,
-    unique: true,
+    unique: true, // This already creates an index
     lowercase: true,
     trim: true
   },
@@ -27,5 +27,7 @@ const userSchema = new mongoose.Schema({
     default: Date.now
   }
 });
+
+// No need to create email index again - unique: true already does it
 
 module.exports = mongoose.model('User', userSchema);
